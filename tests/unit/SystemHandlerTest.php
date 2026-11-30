@@ -51,10 +51,11 @@ class SystemHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('SystemHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('DELETE FROM ogspy_game_astro_object');
+        $queries = $this->db->getQueriesContaining('DELETE object FROM ogspy_game_astro_object');
         $this->assertCount(1, $queries);
-        $this->assertStringContainsString('`galaxy` = 4 AND `system` = 246', $queries[0]);
+        $this->assertStringContainsString('position.`galaxy` = 4 AND position.`system` = 246', $queries[0]);
         $this->assertStringContainsString("`type` IN ('planet', 'moon')", $queries[0]);
+        $this->assertStringContainsString('object.`external_id` NOT IN (', $queries[0]);
         $this->assertStringContainsString('33717002', $queries[0]);
         $this->assertStringContainsString('33641931', $queries[0]);
         $this->assertStringContainsString('33693888', $queries[0]);
@@ -68,7 +69,7 @@ class SystemHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('SystemHandler');
         $handler->handle($data);
 
-        $query = $this->db->getQueriesContaining('DELETE FROM ogspy_game_astro_object')[0];
+        $query = $this->db->getQueriesContaining('DELETE object FROM ogspy_game_astro_object')[0];
         $this->assertStringNotContainsString('NOT IN', $query);
         $this->assertEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object'));
     }
@@ -76,14 +77,15 @@ class SystemHandlerTest extends XtenseTestCase
     public function testHandleUpdatesCoordinatesWhenObjectIdAlreadyExists(): void
     {
         $data = $this->getDecodedData('system');
+        $data['rows'] = [12 => $data['rows'][12]];
+        $this->db->existingAstroObject = [42, 100];
         $handler = $this->createHandler('SystemHandler');
         $handler->handle($data);
 
-        $query = $this->db->getQueriesContaining('33717002')[1];
+        $query = $this->db->getQueriesContaining('WHERE `id` = 42')[0];
         $this->assertStringContainsString('`type` = \'planet\'', $query);
-        $this->assertStringContainsString('`galaxy` = 4', $query);
-        $this->assertStringContainsString('`system` = 246', $query);
-        $this->assertStringContainsString('`row` = 12', $query);
+        $this->assertStringContainsString('`position_id` = 12', $query);
+        $this->assertEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object'));
     }
 
     public function testHandleWritesMoonRowsForPositionsWithMoon(): void

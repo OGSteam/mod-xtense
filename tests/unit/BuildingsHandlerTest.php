@@ -29,12 +29,12 @@ class BuildingsHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('BuildingsHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('game_astro_object');
-        $this->assertCount(1, $queries, 'Expected exactly one UPSERT into game_astro_object');
+        $queries = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object');
+        $this->assertCount(1, $queries);
 
         $sql = $queries[0];
         $this->assertStringContainsString('INSERT INTO',           $sql);
-        $this->assertStringContainsString('ON DUPLICATE KEY UPDATE', $sql);
+        $this->assertStringContainsString('`external_id` = 33717002', $sql);
         // Building codes from fixture: M=7, C=5, D=5, CES=9, …
         $this->assertStringContainsString('`M`',  $sql);
         $this->assertStringContainsString('`C`',  $sql);
@@ -78,7 +78,7 @@ class BuildingsHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('BuildingsHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('game_astro_object');
+        $queries = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object');
         $this->assertCount(1, $queries);
 
         $sql = $queries[0];
@@ -93,9 +93,9 @@ class BuildingsHandlerTest extends XtenseTestCase
 
         $this->createHandler('BuildingsHandler')->handle($data);
 
-        $sql = $this->db->getQueriesContaining('game_astro_object')[0];
+        $sql = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object')[0];
         $this->assertStringContainsString('`Scanner`', $sql);
-        $this->assertStringContainsString('`Scanner` = VALUES(`Scanner`)', $sql);
+        $this->assertStringContainsString('`Scanner` = 0', $sql);
     }
 
     public function testConfigurationMapsOgameTechnology45ToScanner(): void
@@ -113,7 +113,7 @@ class BuildingsHandlerTest extends XtenseTestCase
 
         $this->createHandler('BuildingsHandler')->handle($data);
 
-        $sql = $this->db->getQueriesContaining('game_astro_object')[0];
+        $sql = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object')[0];
         $this->assertStringNotContainsString('`Scanner`', $sql);
     }
 
@@ -125,7 +125,7 @@ class BuildingsHandlerTest extends XtenseTestCase
 
         $this->createHandler('BuildingsHandler')->handle($data);
 
-        $sql = $this->db->getQueriesContaining('game_astro_object')[0];
+        $sql = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object')[0];
         $this->assertStringContainsString('`BaLu`', $sql);
         $this->assertStringNotContainsString('`Scanner`', $sql);
     }

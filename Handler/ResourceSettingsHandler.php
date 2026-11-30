@@ -43,34 +43,13 @@ class ResourceSettingsHandler extends AbstractHandler
             'FOR_percentage' => 'FOR_percentage',
         ];
 
-        $columns = ['id', 'galaxy', 'system', 'row', 'name', 'type'];
-        $values = [
-            $planetId,
-            $parsed['galaxy'],
-            $parsed['system'],
-            $parsed['row'],
-            $this->db->sql_escape_string($planetName),
-            $this->db->sql_escape_string($planetTypeString),
-        ];
+        $fields = ['name' => $planetName];
         foreach ($settingsMap as $jsonKey => $databaseColumn) {
-            $columns[] = $databaseColumn;
-            $values[] = isset($resourceSettings[$jsonKey]) ? (int)$resourceSettings[$jsonKey] : 100;
+            $fields[$databaseColumn] = isset($resourceSettings[$jsonKey]) ? (int)$resourceSettings[$jsonKey] : 100;
         }
-
-        $updatePairs = ['name', 'galaxy', 'system', 'row', 'type'];
-        $updatePairs = array_map(static function ($column) {
-            return "$column = VALUES($column)";
-        }, $updatePairs);
-        foreach ($settingsMap as $databaseColumn) {
-            $updatePairs[] = "`$databaseColumn` = VALUES(`$databaseColumn`)";
-        }
-
-        $query = "INSERT INTO " . TABLE_USER_BUILDING . " (`" . implode('`, `', $columns) . "`)
-            VALUES (" . implode(', ', array_map(static function ($value) {
-                return is_numeric($value) ? $value : "'" . $value . "'";
-            }, $values)) . ")
-            ON DUPLICATE KEY UPDATE " . implode(', ', $updatePairs);
-        $this->db->sql_query($query);
+        $this->inTransaction(fn() => $this->writeAstroObject(
+            $planetId, $this->upsertPosition($parsed), $planetTypeString, $fields
+        ));
 
         // The existing Xtense protocol reports resource settings as a buildings page update.
         $this->setPageUpdatedResponse('buildings', $coordinates);

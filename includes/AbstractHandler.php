@@ -109,7 +109,10 @@ abstract class AbstractHandler
      */
     protected function resolvePlanetType($type): string
     {
-        return ((int)$type == 0 || (int)$type == TYPE_PLANET) ? TYPE_PLANET : TYPE_MOON;
+        if ($type === TYPE_MOON) {
+            return TYPE_MOON;
+        }
+        return (int)$type === 0 ? TYPE_PLANET : TYPE_MOON;
     }
 
     /**
@@ -121,6 +124,91 @@ abstract class AbstractHandler
     protected function planetTypeToString(string $planetTypeConstant): string
     {
         return ($planetTypeConstant === TYPE_PLANET) ? 'planet' : 'moon';
+    }
+
+    protected function inTransaction(callable $write): mixed
+    {
+        if (!$this->db->sql_transaction('begin')) {
+            throw new RuntimeException('Xtense: Could not start import transaction');
+        }
+        try {
+            $result = $write();
+            if (!$this->db->sql_transaction('commit')) {
+                throw new RuntimeException('Xtense: Could not commit import transaction');
+            }
+            return $result;
+        } catch (Throwable $exception) {
+            $this->db->sql_transaction('rollback');
+            throw $exception;
+        }
+    }
+
+    protected function upsertPosition(array $position): int
+    {
+        $this->db->sql_query('INSERT INTO ' . TABLE_GAME_POSITION . ' (`galaxy`, `system`, `row`)'
+            . " VALUES ({$position['galaxy']}, {$position['system']}, {$position['row']})"
+            . ' ON DUPLICATE KEY UPDATE `id` = LAST_INSERT_ID(`id`)');
+        $id = (int)$this->db->sql_insertid();
+        if ($id <= 0) {
+            throw new RuntimeException('Xtense: Could not resolve the astro object position');
+        }
+        return $id;
+    }
+
+    /** @return array{id: int, current: bool} */
+    protected function writeAstroObject(
+        int $externalId,
+        int $positionId,
+        string $type,
+        array $fields,
+        ?int $spyDate = null,
+        array $insertDefaults = []
+    ): array {
+        if ($externalId <= 0) {
+            throw new UnexpectedValueException('Xtense: Invalid OGame astro object ID');
+        }
+
+        $table = TABLE_USER_BUILDING;
+        $columns = '`id`, GREATEST(`last_update`, `last_update_moon`)';
+        $existing = $this->db->sql_fetch_row($this->db->sql_query(
+            "SELECT {$columns} FROM {$table} WHERE `external_id` = {$externalId} FOR UPDATE"
+        ));
+        $occupant = $this->db->sql_fetch_row($this->db->sql_query(
+            "SELECT {$columns} FROM {$table} WHERE `position_id` = {$positionId} AND `type` = '{$type}' FOR UPDATE"
+        ));
+        $id = (int)($existing[0] ?? 0);
+        $occupantId = (int)($occupant[0] ?? 0);
+
+        if ($spyDate !== null && $spyDate <= max((int)($existing[1] ?? -1), (int)($occupant[1] ?? -1))) {
+            if ($id === 0) {
+                throw new UnexpectedValueException('Spy: A newer observation occupies this astro object position');
+            }
+            return ['id' => $id, 'current' => false];
+        }
+
+        if ($occupantId !== 0 && $occupantId !== $id) {
+            $this->db->sql_query("DELETE FROM {$table} WHERE `id` = {$occupantId}");
+        }
+        $fields = ['position_id' => $positionId, 'type' => $type] + $fields;
+        if ($id === 0) {
+            $fields += $insertDefaults;
+        }
+        $assignments = [];
+        foreach ($fields as $column => $value) {
+            $value = is_int($value) ? $value : "'" . $this->db->sql_escape_string($value) . "'";
+            $assignments[] = "`{$column}` = {$value}";
+        }
+        $set = implode(', ', $assignments);
+        if ($id !== 0) {
+            $this->db->sql_query("UPDATE {$table} SET {$set} WHERE `id` = {$id}");
+        } else {
+            $this->db->sql_query("INSERT INTO {$table} SET `external_id` = {$externalId}, {$set}");
+            $id = (int)$this->db->sql_insertid();
+            if ($id <= 0) {
+                throw new RuntimeException('Xtense: Could not insert the astro object');
+            }
+        }
+        return ['id' => $id, 'current' => true];
     }
 
     /**

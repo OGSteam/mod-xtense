@@ -47,7 +47,8 @@ class OverviewHandler extends AbstractHandler
         $temperatureMin = filter_var($data['temperature_min'], FILTER_VALIDATE_INT);
         $temperatureMax = filter_var($data['temperature_max'], FILTER_VALIDATE_INT);
         $fields = filter_var($data['fields'], FILTER_VALIDATE_INT);
-        $coordinates = $this->parseCoordinates($data['planet']['coords'])['coords'];
+        $parsed = $this->parseCoordinates($data['planet']['coords']);
+        $coordinates = $parsed['coords'];
         $planetType = $this->resolvePlanetType($data['planet']['type']);
         $ogameTimestamp = $universeDetails['uni_time'];
 
@@ -105,26 +106,21 @@ class OverviewHandler extends AbstractHandler
             $boosters = booster_encodev(0, 0, 0, 0, 0, 0, 0, 0);
         }
 
-        [$galaxy, $system, $position] = explode(':', $coordinates);
-        $this->db->sql_query("INSERT INTO " . TABLE_USER_BUILDING . "
-            (`player_id`, `id`, `type`, `galaxy`, `system`, `row`, `name`, `fields`, `boosters`, `temperature_min`, `temperature_max`)
-            VALUES ({$gamePlayerId}, {$planetId}, '{$planetType}', {$galaxy}, {$system}, {$position}, '{$planetName}', {$fields}, '{$boosters}', {$temperatureMin}, {$temperatureMax})
-            ON DUPLICATE KEY UPDATE
-                type = VALUES(type),
-                name = VALUES(name),
-                player_id = VALUES(player_id),
-                fields = VALUES(fields),
-                boosters = VALUES(boosters),
-                temperature_min = VALUES(temperature_min),
-                temperature_max = VALUES(temperature_max),
-                galaxy = VALUES(galaxy),
-                system = VALUES(system),
-                row = VALUES(row)");
-
         $lifeformObservation = $this->extractLifeformObservation($data);
-        if ($lifeformObservation !== []) {
-            $this->storeLifeformObservation($planetId, $lifeformObservation, $ogameTimestamp);
-        }
+        $this->inTransaction(function () use ($parsed, $planetId, $planetType, $gamePlayerId, $planetName,
+            $fields, $boosters, $temperatureMin, $temperatureMax, $lifeformObservation, $ogameTimestamp): void {
+            $object = $this->writeAstroObject($planetId, $this->upsertPosition($parsed), $planetType, [
+                'name' => $planetName,
+                'player_id' => $gamePlayerId,
+                'fields' => (int)$fields,
+                'boosters' => $boosters,
+                'temperature_min' => (int)$temperatureMin,
+                'temperature_max' => (int)$temperatureMax,
+            ]);
+            if ($lifeformObservation !== []) {
+                $this->storeLifeformObservation($object['id'], $lifeformObservation, $ogameTimestamp);
+            }
+        });
 
         $this->setPageUpdatedResponse('overview', $coordinates);
         $this->registerCallback('overview', [

@@ -111,14 +111,13 @@ class MessageHandler extends AbstractHandler
         ];
         $this->registerCallback($line['type'], $spy);
 
-    $databaseSpyId = is_array($databaseSpyId ?? null) ? $databaseSpyId : [];
+        $databaseSpyId = is_array($databaseSpyId ?? null) ? $databaseSpyId : [];
         $spyDatabase = [];
         foreach ($databaseSpyId as $mapping) {
             $spyDatabase += $mapping;
         }
         $fields = ['`astro_object_id`', '`planet_name`', '`metal`', '`crystal`', '`deuterium`', '`sender_id`', '`proba`', '`activite`', '`dateRE`'];
         $values = [
-            $spy['planet_id'],
             "'" . $this->db->sql_escape_string($spy['planet_name']) . "'",
             (int)($content['metal'] ?? 0),
             (int)($content['crystal'] ?? 0),
@@ -129,65 +128,66 @@ class MessageHandler extends AbstractHandler
             $spy['time'],
         ];
         foreach ($spyDatabase as $code => $column) {
-            if (in_array($column, ['metal', 'crystal', 'deuterium'], true) || !isset($content[$code])) {
+            if ($column === 'Scanner' || !isset($content[$code])) {
                 continue;
             }
             $fields[] = '`' . $column . '`';
             $values[] = (int)$content[$code];
         }
 
-        $exists = $this->db->sql_numrows($this->db->sql_query(
-            "SELECT `id` FROM " . TABLE_PARSEDSPY . " WHERE `astro_object_id` = '{$spy['planet_id']}' AND `dateRE` = '{$spy['time']}'"
-        ));
-        if ($exists) {
+        $parsed = $this->parseCoordinates($coordinates);
+        $type = $line['planet']['type'] ?? null;
+        $planetType = $type === 'moon' || (int)$type === 3 ? 'moon' : 'planet';
+        $imported = $this->inTransaction(function () use ($parsed, $planetType, $spy, $line, $databaseSpyId, $fields, $values): bool {
+            $player = $this->db->sql_fetch_row($this->db->sql_query('SELECT `id` FROM ' . TABLE_GAME_PLAYER
+                . " WHERE `name` = '" . $this->db->sql_escape_string($spy['player_name']) . "'"));
+            $spiedPlayerId = (int)($player[0] ?? -1);
+            $objectFields = [
+                'name' => $spy['planet_name'],
+                ($planetType === 'moon' ? 'last_update_moon' : 'last_update') => $spy['time'],
+                'last_update_user_id' => (int)$this->userData['id'],
+            ];
+            if ($spiedPlayerId !== -1) {
+                $objectFields['player_id'] = $spiedPlayerId;
+            }
+            foreach ($databaseSpyId['buildings'] ?? [] as $code => $column) {
+                if (isset($line['buildings'][$code])) {
+                    $objectFields[$column] = (int)$line['buildings'][$code];
+                }
+            }
+            $fleetMapping = $databaseSpyId['fleet'] ?? [];
+            $production = $this->database['fleet_production'];
+            foreach ($fleetMapping as $code => $column) {
+                if (in_array($column, $production, true) && isset($line['fleet'][$code])) {
+                    $objectFields[$column] = (int)$line['fleet'][$code];
+                }
+            }
+
+            $object = $this->writeAstroObject($spy['planet_id'], $this->upsertPosition($parsed), $planetType, $objectFields, $spy['time']);
+            $id = $object['id'];
+            $exists = $this->db->sql_numrows($this->db->sql_query(
+                'SELECT `id` FROM ' . TABLE_PARSEDSPY . " WHERE `astro_object_id` = {$id} AND `dateRE` = {$spy['time']}"
+            ));
+            if ($exists) {
+                return false;
+            }
+
+            $this->db->sql_query('INSERT INTO ' . TABLE_PARSEDSPY . ' (' . implode(', ', $fields) . ') VALUES (' . $id . ', ' . implode(', ', $values) . ')');
+            if ($object['current']) {
+                $this->appendCategoryUpsert($id, $line['defense'] ?? [], $databaseSpyId['defense'] ?? [], TABLE_GAME_PLAYER_DEFENSE);
+                $this->appendCategoryUpsert($id, $line['fleet'] ?? [], array_diff($fleetMapping, $production), TABLE_GAME_PLAYER_FLEET);
+                if ($spiedPlayerId !== -1) {
+                    $this->appendCategoryUpsert($spiedPlayerId, $line['research'] ?? [], $databaseSpyId['labo'] ?? [], TABLE_USER_TECHNOLOGY, 'player_id');
+                }
+            }
+            $this->db->sql_query('UPDATE ' . TABLE_USER . ' SET `spy_imports` = spy_imports + 1 WHERE `id` = ' . (int)$this->userData['id']);
+            return true;
+        });
+        if (!$imported) {
             return;
         }
-
-        $this->db->sql_query('INSERT INTO ' . TABLE_PARSEDSPY . ' (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $values) . ')');
-        $spiedPlayerId = -1;
-        $playerResult = $this->db->sql_query("SELECT `id` FROM " . TABLE_GAME_PLAYER . " WHERE `name` = '" . $this->db->sql_escape_string($spy['player_name']) . "'");
-        if ($this->db->sql_numrows($playerResult) > 0) {
-            $playerRow = $this->db->sql_fetch_row($playerResult);
-            $spiedPlayerId = (int)$playerRow[0];
-        }
-
-        $parsed = $this->parseCoordinates($coordinates);
-        $planetType = (($line['planet']['type'] ?? null) === '3') ? 'moon' : 'planet';
-        $insertFields = ['id', 'galaxy', 'system', 'row', 'type', 'name', 'last_update', 'last_update_user_id'];
-        $insertValues = [
-            $spy['planet_id'], $parsed['galaxy'], $parsed['system'], $parsed['row'],
-            "'{$planetType}'", "'" . $this->db->sql_escape_string($spy['planet_name']) . "'",
-            $spy['time'], (int)$this->userData['id'],
-        ];
-        $updates = ['name = VALUES(name)', 'last_update = VALUES(last_update)', 'last_update_user_id = VALUES(last_update_user_id)', 'type = VALUES(type)', 'galaxy = VALUES(galaxy)', 'system = VALUES(system)', 'row = VALUES(row)'];
-        if ($spiedPlayerId !== -1) {
-            $insertFields[] = 'player_id';
-            $insertValues[] = $spiedPlayerId;
-            $updates[] = 'player_id = VALUES(player_id)';
-        }
-        $this->appendMappedUpsertFields($line['buildings'] ?? [], $databaseSpyId['buildings'] ?? [], $insertFields, $insertValues, $updates);
-        $this->db->sql_query('INSERT INTO ' . TABLE_USER_BUILDING . ' (`' . implode('`, `', $insertFields) . '`) VALUES (' . implode(', ', $insertValues) . ') ON DUPLICATE KEY UPDATE ' . implode(', ', $updates));
-
-        $this->appendCategoryUpsert($spy['planet_id'], $line['defense'] ?? [], $databaseSpyId['defense'] ?? [], TABLE_GAME_PLAYER_DEFENSE);
-        $this->appendCategoryUpsert($spy['planet_id'], $line['fleet'] ?? [], $databaseSpyId['fleet'] ?? [], TABLE_GAME_PLAYER_FLEET);
-        if ($spiedPlayerId !== -1) {
-            $this->appendCategoryUpsert($spiedPlayerId, $line['research'] ?? [], $databaseSpyId['labo'] ?? [], TABLE_USER_TECHNOLOGY, 'player_id');
-        }
-
-        $this->db->sql_query('UPDATE ' . TABLE_USER . ' SET `spy_imports` = spy_imports + 1 WHERE `id` = ' . (int)$this->userData['id']);
         update_statistic('spyimports', '1');
         $this->logAction('messages', ['added_spy' => $spy['planet_name'], 'added_spy_coords' => $spy['coords']]);
-    }
-
-    private function appendMappedUpsertFields(array $data, array $mapping, array &$fields, array &$values, array &$updates): void
-    {
-        foreach ($mapping as $code => $column) {
-            if (isset($data[$code])) {
-                $fields[] = $column;
-                $values[] = (int)$data[$code];
-                $updates[] = "`{$column}` = VALUES(`{$column}`)";
-            }
-        }
     }
 
     private function appendCategoryUpsert(int $objectId, array $data, array $mapping, string $table, string $keyColumn = 'astro_object_id'): void

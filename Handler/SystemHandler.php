@@ -14,7 +14,7 @@ class SystemHandler extends AbstractHandler
 
         $galaxy = filter_var($data['galaxy'], FILTER_SANITIZE_NUMBER_INT);
         $system = filter_var($data['system'], FILTER_SANITIZE_NUMBER_INT);
-        if (!isset($galaxy, $system)) {
+        if ((int)$galaxy <= 0 || (int)$system <= 0) {
             throw new UnexpectedValueException('Galaxy: Missing Planet position');
         }
 
@@ -61,23 +61,37 @@ class SystemHandler extends AbstractHandler
             ];
         }
 
-        $observedObjectIds = [];
-        foreach ($systemData as $line) {
+        $observedObjects = [];
+        foreach ($systemData as $position => $line) {
             $planetId = isset($line['planet_id']) ? (int)$line['planet_id'] : -1;
             $moonId = isset($line['moon_id']) ? (int)$line['moon_id'] : -1;
             $moon = isset($line['moon']) ? (int)$line['moon'] : 0;
 
-            if ($planetId > 0) {
-                $observedObjectIds[] = $planetId;
-            }
-            if ($moon === 1 && $moonId > 0) {
-                $observedObjectIds[] = $moonId;
+            foreach (['planet' => $planetId, 'moon' => $moon === 1 ? $moonId : 0] as $type => $externalId) {
+                if ($externalId <= 0) {
+                    continue;
+                }
+                if (isset($observedObjects[$externalId])) {
+                    throw new UnexpectedValueException('Galaxy: Duplicate OGame astro object ID in snapshot');
+                }
+                $observedObjects[$externalId] = ['row' => $position, 'type' => $type];
             }
         }
 
-        $this->db->sql_transaction('begin');
-        try {
-            $this->deleteStaleAstroObjects($galaxy, $system, $observedObjectIds);
+        $this->inTransaction(function () use ($galaxy, $system, $observedObjects, $systemData, $debrisSnapshot, $currentTime): void {
+            $positionIds = [];
+            for ($position = 1; $position <= 15; $position++) {
+                $positionIds[$position] = $this->upsertPosition(['galaxy' => $galaxy, 'system' => $system, 'row' => $position]);
+            }
+            $this->deleteStaleAstroObjects($galaxy, $system, array_keys($observedObjects));
+
+            // Free moving objects' slots before assigning any destination, including swaps.
+            foreach ($observedObjects as $externalId => $object) {
+                $positionId = $positionIds[$object['row']];
+                $this->db->sql_query('UPDATE ' . TABLE_USER_BUILDING
+                    . " SET `type` = CONCAT('~', `id`) WHERE `external_id` = {$externalId}"
+                    . " AND `type` IN ('planet', 'moon') AND (`position_id` <> {$positionId} OR `type` <> '{$object['type']}')");
+            }
 
             foreach ($systemData as $position => $line) {
                 $status = Check::player_status_forbidden($line['status']) ? '' : $line['status'];
@@ -87,36 +101,21 @@ class SystemHandler extends AbstractHandler
                 $moonId = isset($line['moon_id']) ? (int)$line['moon_id'] : -1;
                 $allyId = isset($line['ally_id']) ? (int)$line['ally_id'] : -1;
                 $allyTag = $this->db->sql_escape_string($line['ally_tag'] ?? '');
-                $planetName = $this->db->sql_escape_string($line['planet_name']);
+                $planetName = $line['planet_name'];
+                $userId = (int)$this->userData['id'];
 
                 if ($planetId > 0) {
-                    $this->db->sql_query("INSERT INTO " . TABLE_USER_BUILDING . "
-                        (`id`, `type`, `galaxy`, `system`, `row`, `name`, `player_id`, `last_update`, `last_update_user_id`)
-                        VALUES ({$planetId}, 'planet', {$galaxy}, {$system}, {$position}, '{$planetName}', {$playerId}, {$currentTime}, " . (int)$this->userData['id'] . ")
-                        ON DUPLICATE KEY UPDATE
-                            `type` = 'planet',
-                            `galaxy` = {$galaxy},
-                            `system` = {$system},
-                            `row` = {$position},
-                            `name` = '{$planetName}',
-                            `player_id` = {$playerId},
-                            `last_update` = {$currentTime},
-                            `last_update_user_id` = " . (int)$this->userData['id']);
+                    $this->writeAstroObject($planetId, $positionIds[$position], 'planet', [
+                        'name' => $planetName, 'player_id' => $playerId,
+                        'last_update' => $currentTime, 'last_update_user_id' => $userId,
+                    ]);
                 }
 
                 if ($moonId > 0 && $moon === 1) {
-                    $this->db->sql_query("INSERT INTO " . TABLE_USER_BUILDING . "
-                        (`id`, `type`, `galaxy`, `system`, `row`, `name`, `player_id`, `last_update_moon`, `last_update_user_id`)
-                        VALUES ({$moonId}, 'moon', {$galaxy}, {$system}, {$position}, '{$planetName} - Moon', {$playerId}, {$currentTime}, " . (int)$this->userData['id'] . ")
-                        ON DUPLICATE KEY UPDATE
-                            `type` = 'moon',
-                            `galaxy` = {$galaxy},
-                            `system` = {$system},
-                            `row` = {$position},
-                            `name` = '{$planetName} - Moon',
-                            `player_id` = {$playerId},
-                            `last_update_moon` = {$currentTime},
-                            `last_update_user_id` = " . (int)$this->userData['id']);
+                    $this->writeAstroObject($moonId, $positionIds[$position], 'moon', [
+                        'name' => $planetName . ' - Moon', 'player_id' => $playerId,
+                        'last_update_moon' => $currentTime, 'last_update_user_id' => $userId,
+                    ]);
                 }
 
                 if ($playerId > 0) {
@@ -150,11 +149,7 @@ class SystemHandler extends AbstractHandler
             }
 
             $this->db->sql_query("UPDATE " . TABLE_USER . " SET `planet_imports` = `planet_imports` + 15 WHERE `id` = " . (int)$this->userData['id']);
-            $this->db->sql_transaction('commit');
-        } catch (Throwable $exception) {
-            $this->db->sql_transaction('rollback');
-            throw $exception;
-        }
+        });
         $this->registerCallback('system', [
             'data' => $rows,
             'galaxy' => $galaxy,
@@ -189,13 +184,14 @@ class SystemHandler extends AbstractHandler
         )));
         $preservedIds = $observedObjectIds === []
             ? ''
-            : ' AND `id` NOT IN (' . implode(', ', $observedObjectIds) . ')';
+            : ' AND (object.`external_id` IS NULL OR object.`external_id` NOT IN (' . implode(', ', $observedObjectIds) . '))';
 
         $this->db->sql_query(
-            'DELETE FROM ' . TABLE_USER_BUILDING
-            . ' WHERE `galaxy` = ' . $galaxy
-            . ' AND `system` = ' . $system
-            . " AND `type` IN ('planet', 'moon')"
+            'DELETE object FROM ' . TABLE_USER_BUILDING . ' object'
+            . ' INNER JOIN ' . TABLE_GAME_POSITION . ' position ON position.`id` = object.`position_id`'
+            . ' WHERE position.`galaxy` = ' . $galaxy
+            . ' AND position.`system` = ' . $system
+            . " AND object.`type` IN ('planet', 'moon')"
             . $preservedIds
         );
     }

@@ -2,6 +2,12 @@ Présentation
 
 Xtense est l'interface permettant de récupérer les données depuis le Jeu.
 
+## Déploiement du nouveau schéma des objets astronomiques
+
+Cette version de Xtense requiert la migration OGSpy `20261127001` et les requêtes du cœur adaptées à ce schéma. Déployer les deux ensemble, appliquer la migration, puis reprendre les imports. Ne pas intégrer cette version dans un paquet OGSpy utilisant encore l'ancien schéma. La migration ne reprend pas les anciennes données de jeu concernées : relancer les imports après la mise à jour.
+
+Les imports relient les rapports et les données d'empire à l'identifiant interne OGSpy. En cas de conflit avec un objet déjà observé en galaxie, un rapport d'espionnage ne met à jour l'objet que s'il est strictement plus récent. Un rapport plus ancien est archivé sans modifier l'objet si son identifiant OGame est connu ; sinon le conflit est signalé.
+
 ## Module OGSpy 2.9.0 ##
 
 * Nouveau format de données pour échanges avec OGSpy
