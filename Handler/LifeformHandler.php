@@ -35,18 +35,16 @@ class LifeformHandler extends AbstractHandler
             throw new UnexpectedValueException('Life-form data is missing planet information');
         }
 
-        $planetId = filter_var($planet['id'] ?? null, FILTER_VALIDATE_INT);
-        if ($planetId === false || $planetId <= 0) {
+        $externalId = filter_var($planet['id'] ?? null, FILTER_VALIDATE_INT);
+        if ($externalId === false || $externalId <= 0) {
             throw new UnexpectedValueException('Life-form data contains an invalid planet ID');
         }
         $coordinates = $this->parseCoordinates((string)($planet['coords'] ?? ''))['coords'];
 
         $levels = $this->validateLevels($data[$payloadKey] ?? null);
-        $this->assertOwnedPlanet($planetId);
-
         $timestamp = time();
-        $this->db->sql_transaction('begin');
-        try {
+        $this->inTransaction(function () use ($externalId, $table, $levels, $timestamp, $data): void {
+            $planetId = $this->findOwnedPlanetId($externalId);
             $this->db->sql_query("DELETE FROM {$table} WHERE `astro_object_id` = {$planetId}");
 
             $rows = [];
@@ -60,19 +58,15 @@ class LifeformHandler extends AbstractHandler
             if (array_key_exists('species', $data)) {
                 $this->storeLifeformSpecies($planetId, $data['species'], $timestamp);
             }
-            $this->db->sql_transaction('commit');
-        } catch (Throwable $exception) {
-            $this->db->sql_transaction('rollback');
-            throw $exception;
-        }
+        });
 
         $this->setPageUpdatedResponse($requestType, $coordinates);
         $this->registerCallback($requestType, [
             'coords' => explode(':', $coordinates),
-            'planet_id' => $planetId,
+            'planet_id' => $externalId,
             $payloadKey => $levels,
         ]);
-        $this->logAction($requestType, ['coords' => $coordinates, 'planet_id' => $planetId]);
+        $this->logAction($requestType, ['coords' => $coordinates, 'planet_id' => $externalId]);
     }
 
     public function getType(): string
@@ -128,7 +122,7 @@ class LifeformHandler extends AbstractHandler
         return $validated;
     }
 
-    private function assertOwnedPlanet(int $planetId): void
+    private function findOwnedPlanetId(int $externalId): int
     {
         $playerId = (int)($this->userData['player_id'] ?? 0);
         if ($playerId <= 0) {
@@ -137,11 +131,12 @@ class LifeformHandler extends AbstractHandler
 
         $result = $this->db->sql_query(
             "SELECT `id` FROM " . TABLE_USER_BUILDING
-            . " WHERE `id` = {$planetId} AND `player_id` = {$playerId}"
+            . " WHERE `external_id` = {$externalId} AND `player_id` = {$playerId} AND `type` = 'planet' FOR UPDATE"
         );
         $row = $this->db->sql_fetch_row($result);
-        if ((int)($row[0] ?? 0) !== $planetId) {
+        if (!isset($row[0])) {
             throw new UnexpectedValueException('Life-form planet is not registered for this player');
         }
+        return (int)$row[0];
     }
 }

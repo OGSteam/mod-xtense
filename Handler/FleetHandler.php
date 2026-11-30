@@ -24,16 +24,18 @@ class FleetHandler extends AbstractHandler
         $parsed = $this->parseCoordinates($coordinates);
         $planetType = $this->resolvePlanetType($planetType);
         $planetTypeString = $this->planetTypeToString($planetType);
-        $escapedName = $this->db->sql_escape_string($planetName);
         $playerId = (int)($this->userData['player_id'] ?? -1);
 
-        $this->db->sql_query("INSERT INTO " . TABLE_USER_BUILDING . "
-            (id, type, galaxy, system, row, name, player_id)
-            VALUES ({$planetId}, '{$planetTypeString}', {$parsed['galaxy']}, {$parsed['system']}, {$parsed['row']}, '{$escapedName}', {$playerId})
-            ON DUPLICATE KEY UPDATE name = '{$escapedName}'");
-
-        $this->upsertValues(TABLE_GAME_PLAYER_FLEET, 'astro_object_id', $planetId, $this->database['fleet'], $fleet);
-        $this->upsertValues(TABLE_USER_BUILDING, 'id', $planetId, $this->database['fleet_production'], $fleet);
+        $fields = ['name' => $planetName];
+        foreach ($this->database['fleet_production'] as $code) {
+            if (isset($fleet[$code])) {
+                $fields[$code] = (int)$fleet[$code];
+            }
+        }
+        $this->inTransaction(function () use ($planetId, $parsed, $planetTypeString, $fields, $fleet, $playerId): void {
+            $id = $this->writeAstroObject($planetId, $this->upsertPosition($parsed), $planetTypeString, $fields, insertDefaults: ['player_id' => $playerId])['id'];
+            $this->upsertFleet($id, $fleet);
+        });
 
         $this->setPageUpdatedResponse('fleet', $parsed['coords']);
         $this->registerCallback('fleet', [
@@ -45,14 +47,14 @@ class FleetHandler extends AbstractHandler
         $this->logAction('fleet', ['coords' => $parsed['coords'], 'planet_name' => $planetName]);
     }
 
-    private function upsertValues(string $table, string $keyColumn, int|false $key, array $codes, array $data): void
+    private function upsertFleet(int $id, array $fleet): void
     {
         $fields = [];
         $values = [];
         $updates = [];
-        foreach ($codes as $code) {
-            if (isset($data[$code])) {
-                $level = (int)$data[$code];
+        foreach ($this->database['fleet'] as $code) {
+            if (isset($fleet[$code])) {
+                $level = (int)$fleet[$code];
                 $fields[] = "`$code`";
                 $values[] = $level;
                 $updates[] = "`$code` = {$level}";
@@ -62,8 +64,8 @@ class FleetHandler extends AbstractHandler
             return;
         }
 
-        $this->db->sql_query("INSERT INTO {$table} ({$keyColumn}, " . implode(', ', $fields) . ")
-            VALUES ({$key}, " . implode(', ', $values) . ")
+        $this->db->sql_query("INSERT INTO " . TABLE_GAME_PLAYER_FLEET . " (astro_object_id, " . implode(', ', $fields) . ")
+            VALUES ({$id}, " . implode(', ', $values) . ")
             ON DUPLICATE KEY UPDATE " . implode(', ', $updates));
     }
 

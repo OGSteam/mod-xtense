@@ -30,9 +30,50 @@ class MessageSubtypeHandlerTest extends XtenseTestCase
         $handler->handle($data);
 
         $this->assertTrue($this->callbackHandler->hasCallForType('spy'));
-        $this->assertNotEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_spy'));
+        $this->assertSame((int)$data['planet']['id'], $this->callbackHandler->getCallsForType('spy')[0]['params']['planet_id']);
+        $this->assertStringContainsString('VALUES (42,', $this->db->getQueriesContaining('INSERT INTO ogspy_game_spy')[0]);
         $this->assertNotEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object'));
         $this->assertSame('messages', $this->getIoResponse()['type']);
+    }
+
+    public function testOlderReportArchivesKnownObjectWithoutReplacingNewerOccupant(): void
+    {
+        $data = $this->getDecodedData('messages_spy');
+        $this->db->existingAstroObject = [42, (int)$data['date'] - 1];
+        $this->db->positionOccupant = [73, (int)$data['date'] + 1];
+
+        $this->createHandler('MessageHandler')->handle($data);
+
+        $this->assertStringContainsString('VALUES (42,', $this->db->getQueriesContaining('INSERT INTO ogspy_game_spy')[0]);
+        $this->assertEmpty($this->db->getQueriesContaining('DELETE FROM ogspy_game_astro_object'));
+        $this->assertEmpty($this->db->getQueriesContaining('UPDATE ogspy_game_astro_object'));
+        $this->assertEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_player_fleet'));
+    }
+
+    public function testNewerReportReplacesOccupantWithoutReusingItsInternalId(): void
+    {
+        $data = $this->getDecodedData('messages_spy');
+        $this->db->positionOccupant = [73, (int)$data['date'] - 1];
+
+        $this->createHandler('MessageHandler')->handle($data);
+
+        $this->assertContains('DELETE FROM ogspy_game_astro_object WHERE `id` = 73', $this->db->getQueries());
+        $this->assertStringContainsString('VALUES (42,', $this->db->getQueriesContaining('INSERT INTO ogspy_game_spy')[0]);
+    }
+
+    public function testUnknownReportAtNewerOccupiedPositionIsRejected(): void
+    {
+        $data = $this->getDecodedData('messages_spy');
+        $this->db->positionOccupant = [73, (int)$data['date'] + 1];
+
+        $this->expectException(UnexpectedValueException::class);
+        try {
+            $this->createHandler('MessageHandler')->handle($data);
+        } finally {
+            $this->assertContains('TRANSACTION ROLLBACK', $this->db->getQueries());
+            $this->assertEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_spy'));
+            $this->assertEmpty($this->db->getQueriesContaining('DELETE FROM ogspy_game_astro_object'));
+        }
     }
 
     public function testEnemySpyRegistersCallbackAndPersistsReport(): void

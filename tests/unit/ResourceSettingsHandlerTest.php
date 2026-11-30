@@ -30,12 +30,12 @@ class ResourceSettingsHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('ResourceSettingsHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('game_astro_object');
-        $this->assertCount(1, $queries, 'Expected exactly one UPSERT into game_astro_object');
+        $queries = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object');
+        $this->assertCount(1, $queries);
 
         $sql = $queries[0];
         $this->assertStringContainsString('INSERT INTO',              $sql);
-        $this->assertStringContainsString('ON DUPLICATE KEY UPDATE',  $sql);
+        $this->assertStringContainsString('`external_id` = 33717002', $sql);
         // All 7 percentage columns must be present
         $this->assertStringContainsString('`M_percentage`',   $sql);
         $this->assertStringContainsString('`C_Percentage`',   $sql);
@@ -53,10 +53,10 @@ class ResourceSettingsHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('ResourceSettingsHandler');
         $handler->handle($data);
 
-        $sql = $this->db->getQueriesContaining('game_astro_object')[0];
-        // planet_id 33717002, coords 4:246:12
-        $this->assertStringContainsString('33717002', $sql);
-        $this->assertStringContainsString('246',      $sql);
+        $position = $this->db->getQueriesContaining('INSERT INTO ogspy_game_position')[0];
+        $object = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object')[0];
+        $this->assertStringContainsString('VALUES (4, 246, 12)', $position);
+        $this->assertStringContainsString('`position_id` = 1', $object);
     }
 
     public function testHandleSetsIoResponseWithBuildingsPage(): void
