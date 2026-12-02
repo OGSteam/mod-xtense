@@ -99,6 +99,7 @@ abstract class XtenseTestCase extends TestCase
             'TABLE_MOD'                           => $p . 'mod',
             'TABLE_STATISTIC'                     => $p . 'statistics',
             'TABLE_USER_BUILDING'                 => $p . 'game_astro_object',
+            'TABLE_GAME_ASTRO_OBJECT_BUILDING'    => $p . 'game_astro_object_building',
             'TABLE_GAME_POSITION'                 => $p . 'game_position',
             'TABLE_GAME_DEBRIS_FIELD'             => $p . 'game_debris_field',
             'TABLE_GAME_LIFEFORM_BUILDING'        => $p . 'game_lifeform_building',
@@ -166,6 +167,8 @@ abstract class XtenseTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        \Ogsteam\Ogspy\Model\AstroObject_Model::$calls = [];
 
         $this->db              = new SpyDatabase();
         $this->log             = $this->createStub(\Monolog\Logger::class);

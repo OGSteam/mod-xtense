@@ -58,6 +58,7 @@ foreach ([
     'TABLE_STATISTIC'                     => $p . 'statistics',
         'TABLE_PARSEDSPY'                     => $p . 'game_spy',
     'TABLE_USER_BUILDING'                 => $p . 'game_astro_object',
+    'TABLE_GAME_ASTRO_OBJECT_BUILDING'    => $p . 'game_astro_object_building',
     'TABLE_GAME_POSITION'                 => $p . 'game_position',
     'TABLE_GAME_DEBRIS_FIELD'             => $p . 'game_debris_field',
     'TABLE_GAME_LIFEFORM_BUILDING'        => $p . 'game_lifeform_building',
@@ -129,6 +130,7 @@ require_once $base . '/includes/Check.php';
 require_once $base . '/includes/CallbackHandler.php';
 require_once $base . '/includes/Callback.php';
 require_once $base . '/includes/functions.php';
+require_once __DIR__ . '/unit/FakeAstroObjectModel.php';
 require_once $base . '/includes/AbstractHandler.php';
 
 // ---------------------------------------------------------------------------

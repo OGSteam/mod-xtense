@@ -30,12 +30,12 @@ class ResourceSettingsHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('ResourceSettingsHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object');
+        $queries = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object_building');
         $this->assertCount(1, $queries);
 
         $sql = $queries[0];
         $this->assertStringContainsString('INSERT INTO',              $sql);
-        $this->assertStringContainsString('`external_id` = 33717002', $sql);
+        $this->assertStringContainsString('`astro_object_id` = 42', $sql);
         // All 7 percentage columns must be present
         $this->assertStringContainsString('`M_percentage`',   $sql);
         $this->assertStringContainsString('`C_Percentage`',   $sql);

@@ -186,14 +186,19 @@ class SystemHandler extends AbstractHandler
             ? ''
             : ' AND (object.`external_id` IS NULL OR object.`external_id` NOT IN (' . implode(', ', $observedObjectIds) . '))';
 
-        $this->db->sql_query(
-            'DELETE object FROM ' . TABLE_USER_BUILDING . ' object'
+        $result = $this->db->sql_query(
+            'SELECT object.`id` FROM ' . TABLE_USER_BUILDING . ' object'
             . ' INNER JOIN ' . TABLE_GAME_POSITION . ' position ON position.`id` = object.`position_id`'
             . ' WHERE position.`galaxy` = ' . $galaxy
             . ' AND position.`system` = ' . $system
             . " AND object.`type` IN ('planet', 'moon')"
             . $preservedIds
         );
+        $staleIds = [];
+        while ($row = $this->db->sql_fetch_assoc($result)) {
+            $staleIds[] = (int)$row['id'];
+        }
+        $this->deleteAstroObjects($staleIds);
     }
 
     /**

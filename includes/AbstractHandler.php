@@ -11,6 +11,43 @@ if (!defined('IN_SPYOGAME')) die("Hacking Attempt!");
 
 abstract class AbstractHandler
 {
+    private const ASTRO_OBJECT_BUILDING_COLUMNS = [
+        'fields' => 'fields',
+        'boosters' => 'boosters',
+        'temperature_min' => 'temperature_min',
+        'temperature_max' => 'temperature_max',
+        'Sat' => 'Sat',
+        'SAT' => 'Sat',
+        'Sat_percentage' => 'Sat_percentage',
+        'FOR' => 'FOR',
+        'FOR_percentage' => 'FOR_percentage',
+        'M' => 'M',
+        'M_percentage' => 'M_percentage',
+        'C' => 'C',
+        'C_Percentage' => 'C_Percentage',
+        'D' => 'D',
+        'D_percentage' => 'D_percentage',
+        'CES' => 'CES',
+        'CES_percentage' => 'CES_percentage',
+        'CEF' => 'CEF',
+        'CEF_percentage' => 'CEF_percentage',
+        'UdR' => 'UdR',
+        'UdN' => 'UdN',
+        'CSp' => 'CSp',
+        'HM' => 'HM',
+        'HC' => 'HC',
+        'HD' => 'HD',
+        'Lab' => 'Lab',
+        'Ter' => 'Ter',
+        'DdR' => 'DdR',
+        'Silo' => 'Silo',
+        'Dock' => 'Dock',
+        'Scanner' => 'Scanner',
+        'BaLu' => 'BaLu',
+        'Pha' => 'Pha',
+        'PoSa' => 'PoSa',
+    ];
+
     protected $db;
     protected $log;
     protected Io $io;
@@ -187,12 +224,13 @@ abstract class AbstractHandler
         }
 
         if ($occupantId !== 0 && $occupantId !== $id) {
-            $this->db->sql_query("DELETE FROM {$table} WHERE `id` = {$occupantId}");
+            $this->deleteAstroObjects([$occupantId]);
         }
         $fields = ['position_id' => $positionId, 'type' => $type] + $fields;
         if ($id === 0) {
             $fields += $insertDefaults;
         }
+        [$fields, $buildingFields] = $this->partitionAstroObjectFields($fields);
         $assignments = [];
         foreach ($fields as $column => $value) {
             $value = is_int($value) ? $value : "'" . $this->db->sql_escape_string($value) . "'";
@@ -208,7 +246,48 @@ abstract class AbstractHandler
                 throw new RuntimeException('Xtense: Could not insert the astro object');
             }
         }
+        $this->writeAstroObjectBuilding($id, $buildingFields);
         return ['id' => $id, 'current' => true];
+    }
+
+    /** @return array{0: array<string, mixed>, 1: array<string, mixed>} */
+    private function partitionAstroObjectFields(array $fields): array
+    {
+        $identityFields = [];
+        $buildingFields = [];
+        foreach ($fields as $column => $value) {
+            if (isset(self::ASTRO_OBJECT_BUILDING_COLUMNS[$column])) {
+                $buildingFields[self::ASTRO_OBJECT_BUILDING_COLUMNS[$column]] = $value;
+            } else {
+                $identityFields[$column] = $value;
+            }
+        }
+        return [$identityFields, $buildingFields];
+    }
+
+    private function writeAstroObjectBuilding(int $astroObjectId, array $fields): void
+    {
+        if ($fields === []) {
+            return;
+        }
+        $assignments = [];
+        $updates = [];
+        foreach ($fields as $column => $value) {
+            $value = is_int($value) ? $value : "'" . $this->db->sql_escape_string($value) . "'";
+            $assignments[] = "`{$column}` = {$value}";
+            $updates[] = "`{$column}` = VALUES(`{$column}`)";
+        }
+        $this->db->sql_query(
+            'INSERT INTO ' . TABLE_GAME_ASTRO_OBJECT_BUILDING
+            . " SET `astro_object_id` = {$astroObjectId}, " . implode(', ', $assignments)
+            . ' ON DUPLICATE KEY UPDATE ' . implode(', ', $updates)
+        );
+    }
+
+    /** @param int[] $ids */
+    protected function deleteAstroObjects(array $ids): void
+    {
+        (new \Ogsteam\Ogspy\Model\AstroObject_Model())->delete_objects($ids, false, false);
     }
 
     /**
