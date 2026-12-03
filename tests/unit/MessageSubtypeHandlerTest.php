@@ -57,7 +57,14 @@ class MessageSubtypeHandlerTest extends XtenseTestCase
 
         $this->createHandler('MessageHandler')->handle($data);
 
-        $this->assertContains('DELETE FROM ogspy_game_astro_object WHERE `id` = 73', $this->db->getQueries());
+        $this->assertSame(
+            [[
+                'ids' => [73],
+                'manageTransaction' => false,
+                'cleanupEmptyPositions' => false,
+            ]],
+            \Ogsteam\Ogspy\Model\AstroObject_Model::$calls
+        );
         $this->assertStringContainsString('VALUES (42,', $this->db->getQueriesContaining('INSERT INTO ogspy_game_spy')[0]);
     }
 

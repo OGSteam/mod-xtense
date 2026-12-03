@@ -51,7 +51,7 @@ class SystemHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('SystemHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('DELETE object FROM ogspy_game_astro_object');
+        $queries = $this->db->getQueriesContaining('SELECT object.`id` FROM ogspy_game_astro_object');
         $this->assertCount(1, $queries);
         $this->assertStringContainsString('position.`galaxy` = 4 AND position.`system` = 246', $queries[0]);
         $this->assertStringContainsString("`type` IN ('planet', 'moon')", $queries[0]);
@@ -69,7 +69,7 @@ class SystemHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('SystemHandler');
         $handler->handle($data);
 
-        $query = $this->db->getQueriesContaining('DELETE object FROM ogspy_game_astro_object')[0];
+        $query = $this->db->getQueriesContaining('SELECT object.`id` FROM ogspy_game_astro_object')[0];
         $this->assertStringNotContainsString('NOT IN', $query);
         $this->assertEmpty($this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object'));
     }

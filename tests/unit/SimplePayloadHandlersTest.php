@@ -26,9 +26,9 @@ class SimplePayloadHandlersTest extends XtenseTestCase
         ]);
 
         $this->assertNotEmpty($this->db->getQueriesContaining('game_player_fleet'));
-        $productionQueries = $this->db->getQueriesContaining('game_astro_object');
+        $productionQueries = $this->db->getQueriesContaining('game_astro_object_building');
         $this->assertNotEmpty($productionQueries);
-        $this->assertStringContainsString('`SAT`', end($productionQueries));
+        $this->assertStringContainsString('`Sat`', end($productionQueries));
         $this->assertSame('fleet', $this->getIoResponse()['page']);
         $this->assertTrue($this->callbackHandler->hasCallForType('fleet'));
     }
