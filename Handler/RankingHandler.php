@@ -105,7 +105,7 @@ class RankingHandler extends AbstractHandler
             }
         }
 
-        $callbackType2 = $type2 === 'fleet' ? $type2 . $type3 : $type2;
+        $callbackType2 = in_array($type2, ['fleet', 'lifeform'], true) ? $type2 . $type3 : $type2;
         $this->registerCallback('ranking_' . $type1 . '_' . $callbackType2, [
             'data' => $processed,
             'offset' => (int)$offset,
@@ -136,6 +136,14 @@ class RankingHandler extends AbstractHandler
                     '7' => TABLE_RANK_PLAYER_HONOR,
                     default => throw new OutOfRangeException('Ranking Player: Unexpected Ranking type for type3: ' . $type3),
                 },
+                'lifeform' => match ($type3) {
+                    '', '8' => TABLE_RANK_PLAYER_LIFEFORM,
+                    '9' => TABLE_RANK_PLAYER_LIFEFORM_ECO,
+                    '10' => TABLE_RANK_PLAYER_LIFEFORM_TECHNOLOGY,
+                    '11' => TABLE_RANK_PLAYER_LIFEFORM_DISCOVERY,
+                    default => throw new OutOfRangeException('Ranking Player: Unexpected Lifeform Ranking type for type3: ' . $type3),
+                },
+                'achievement' => TABLE_RANK_PLAYER_ACHIEVEMENT,
                 default => throw new UnexpectedValueException('Ranking Player: Unexpected Ranking type for type2: ' . $type2),
             };
         }
@@ -151,6 +159,13 @@ class RankingHandler extends AbstractHandler
                 '4' => TABLE_RANK_ALLY_MILITARY_LOOSE,
                 '7' => TABLE_RANK_ALLY_HONOR,
                 default => throw new OutOfRangeException('Ranking Ally: Unexpected Ranking type for type3: ' . $type3),
+            },
+            'lifeform' => match ($type3) {
+                '', '8' => TABLE_RANK_ALLY_LIFEFORM,
+                '9' => TABLE_RANK_ALLY_LIFEFORM_ECO,
+                '10' => TABLE_RANK_ALLY_LIFEFORM_TECHNOLOGY,
+                '11' => TABLE_RANK_ALLY_LIFEFORM_DISCOVERY,
+                default => throw new OutOfRangeException('Ranking Ally: Unexpected Lifeform Ranking type for type3: ' . $type3),
             },
             default => throw new UnexpectedValueException('Ranking Ally: Unexpected Ranking type for type2: ' . $type2),
         };
