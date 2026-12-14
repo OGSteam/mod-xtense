@@ -43,7 +43,8 @@ class CombatReportHandler extends AbstractHandler
             return;
         }
 
-        $coordinates = $this->parseCoordinates($data['coordinates'])['coords'];
+        $parsedCoordinates = $this->parseCoordinates($data['coordinates']);
+        $coordinates = $parsedCoordinates['coords'];
         $rounds = $data['combatRounds'] ?? [];
         $winner = match ($data['result']['winner'] ?? null) {
             'draw' => 'N',
@@ -64,11 +65,14 @@ class CombatReportHandler extends AbstractHandler
 
         $defenderObject = $data['defenderSpaceObject'] ?? [];
         $objectType = $this->db->sql_escape_string((string)($defenderObject['type'] ?? ''));
-        $parsedCoordinates = $this->parseCoordinates($coordinates);
-        $objectResult = $this->db->sql_query("SELECT id FROM " . TABLE_USER_BUILDING . "
-            WHERE galaxy = {$parsedCoordinates['galaxy']} AND system = {$parsedCoordinates['system']}
-                AND row = {$parsedCoordinates['row']} AND type = '{$objectType}'
-            ORDER BY last_update DESC LIMIT 1");
+        $externalId = (int)($defenderObject['id'] ?? 0);
+        $table = TABLE_USER_BUILDING;
+        $positionTable = TABLE_GAME_POSITION;
+        $objectResult = $this->db->sql_query($externalId > 0
+            ? "SELECT `id` FROM {$table} WHERE `external_id` = {$externalId} AND `type` = '{$objectType}'"
+            : "SELECT object.`id` FROM {$table} object INNER JOIN {$positionTable} position ON position.`id` = object.`position_id`
+                WHERE position.`galaxy` = {$parsedCoordinates['galaxy']} AND position.`system` = {$parsedCoordinates['system']}
+                    AND position.`row` = {$parsedCoordinates['row']} AND object.`type` = '{$objectType}'");
         $objectRow = $this->db->sql_fetch_row($objectResult);
         $astroObjectId = isset($objectRow[0]) ? (int)$objectRow[0] : null;
         if ($astroObjectId === null) {
@@ -178,7 +182,7 @@ class CombatReportHandler extends AbstractHandler
         $research = $combatants[$side][(string)($player['name'] ?? '')] ?? ['armor' => 0, 'weapon' => 0, 'shield' => 0];
         $units = $side === 'attacker'
             ? $this->database['fleet']
-            : array_values(array_unique(array_merge($this->database['fleet'], ['SAT', 'FOR'], $this->database['defense'])));
+            : array_merge($this->database['fleet'], ['SAT', 'FOR'], array_diff($this->database['defense'], ['MIC', 'MIP']));
         $mapping = self::FLEET_TECHNOLOGIES + ($side === 'defender' ? self::DEFENSE_TECHNOLOGIES : []);
         $unitCounts = array_fill_keys($units, 0);
 

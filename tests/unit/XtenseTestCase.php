@@ -99,6 +99,8 @@ abstract class XtenseTestCase extends TestCase
             'TABLE_MOD'                           => $p . 'mod',
             'TABLE_STATISTIC'                     => $p . 'statistics',
             'TABLE_USER_BUILDING'                 => $p . 'game_astro_object',
+            'TABLE_GAME_ASTRO_OBJECT_BUILDING'    => $p . 'game_astro_object_building',
+            'TABLE_GAME_POSITION'                 => $p . 'game_position',
             'TABLE_GAME_DEBRIS_FIELD'             => $p . 'game_debris_field',
             'TABLE_GAME_LIFEFORM_BUILDING'        => $p . 'game_lifeform_building',
             'TABLE_GAME_LIFEFORM_RESEARCH'        => $p . 'game_lifeform_research',
@@ -115,6 +117,11 @@ abstract class XtenseTestCase extends TestCase
             'TABLE_RANK_PLAYER_MILITARY_LOOSE'    => $p . 'game_rank_player_military_loose',
             'TABLE_RANK_PLAYER_MILITARY_DESTRUCT' => $p . 'game_rank_player_military_destruct',
             'TABLE_RANK_PLAYER_HONOR'             => $p . 'game_rank_player_honor',
+            'TABLE_RANK_PLAYER_LIFEFORM'          => $p . 'game_rank_player_lifeform',
+            'TABLE_RANK_PLAYER_LIFEFORM_ECO'      => $p . 'game_rank_player_lifeform_economics',
+            'TABLE_RANK_PLAYER_LIFEFORM_TECHNOLOGY' => $p . 'game_rank_player_lifeform_technology',
+            'TABLE_RANK_PLAYER_LIFEFORM_DISCOVERY' => $p . 'game_rank_player_lifeform_discovery',
+            'TABLE_RANK_PLAYER_ACHIEVEMENT'       => $p . 'game_rank_player_achievement',
             'TABLE_RANK_ALLY_POINTS'              => $p . 'game_rank_ally_points',
             'TABLE_RANK_ALLY_ECO'                 => $p . 'game_rank_ally_economics',
             'TABLE_RANK_ALLY_TECHNOLOGY'          => $p . 'game_rank_ally_technology',
@@ -123,6 +130,10 @@ abstract class XtenseTestCase extends TestCase
             'TABLE_RANK_ALLY_MILITARY_LOOSE'      => $p . 'game_rank_ally_military_loose',
             'TABLE_RANK_ALLY_MILITARY_DESTRUCT'   => $p . 'game_rank_ally_military_destruct',
             'TABLE_RANK_ALLY_HONOR'               => $p . 'game_rank_ally_honor',
+            'TABLE_RANK_ALLY_LIFEFORM'            => $p . 'game_rank_ally_lifeform',
+            'TABLE_RANK_ALLY_LIFEFORM_ECO'        => $p . 'game_rank_ally_lifeform_economics',
+            'TABLE_RANK_ALLY_LIFEFORM_TECHNOLOGY' => $p . 'game_rank_ally_lifeform_technology',
+            'TABLE_RANK_ALLY_LIFEFORM_DISCOVERY'  => $p . 'game_rank_ally_lifeform_discovery',
             'TABLE_PARSEDRC'                      => $p . 'game_rc',
             'TABLE_PARSEDRCROUND'                 => $p . 'game_rc_round',
             'TABLE_ROUND_ATTACK'                  => $p . 'game_rc_round_attack',
@@ -165,6 +176,8 @@ abstract class XtenseTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        \Ogsteam\Ogspy\Model\AstroObject_Model::$calls = [];
 
         $this->db              = new SpyDatabase();
         $this->log             = $this->createStub(\Monolog\Logger::class);

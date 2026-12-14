@@ -21,32 +21,19 @@ class BuildingsHandler extends AbstractHandler
         }
 
         $buildings = $data['buildings'];
-        $coordinates = Check::coords($coordinates);
-        [$galaxy, $system, $position] = explode(':', $coordinates);
+        $parsed = $this->parseCoordinates($coordinates);
+        $coordinates = $parsed['coords'];
         $planetType = $this->resolvePlanetType($planetType);
 
-        $columns = ['id', 'galaxy', 'system', 'row', 'name'];
-        $values = [$planetId, $galaxy, $system, $position, $planetName];
+        $fields = ['name' => $planetName];
         foreach ($this->database['buildings'] as $code) {
             if (isset($buildings[$code])) {
-                $columns[] = $code;
-                $values[] = (int)$buildings[$code];
+                $fields[$code] = (int)$buildings[$code];
             }
         }
-
-        $updatePairs = ['name = VALUES(name)', 'galaxy = VALUES(galaxy)', 'system = VALUES(system)', 'row = VALUES(row)'];
-        foreach ($this->database['buildings'] as $code) {
-            if (isset($buildings[$code])) {
-                $updatePairs[] = "`$code` = VALUES(`$code`)";
-            }
-        }
-
-        $query = "INSERT INTO " . TABLE_USER_BUILDING . " (`" . implode('`, `', $columns) . "`)
-            VALUES (" . implode(', ', array_map(static function ($value) {
-                return is_numeric($value) ? $value : "'$value'";
-            }, $values)) . ")
-            ON DUPLICATE KEY UPDATE " . implode(', ', $updatePairs);
-        $this->db->sql_query($query);
+        $this->inTransaction(fn() => $this->writeAstroObject(
+            $planetId, $this->upsertPosition($parsed), $planetType, $fields
+        ));
 
         $this->setPageUpdatedResponse('buildings', $coordinates);
         $this->registerCallback('buildings', [

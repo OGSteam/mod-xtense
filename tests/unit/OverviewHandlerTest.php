@@ -107,17 +107,13 @@ class OverviewHandlerTest extends XtenseTestCase
         $handler = $this->createHandler('OverviewHandler');
         $handler->handle($data);
 
-        $queries = $this->db->getQueriesContaining('game_astro_object');
+        $queries = $this->db->getQueriesContaining('INSERT INTO ogspy_game_astro_object');
         $this->assertNotEmpty($queries, 'Expected INSERT INTO game_astro_object');
 
         $sql = $queries[0];
-        $this->assertStringContainsString('ON DUPLICATE KEY UPDATE', $sql);
-        // coords: galaxy=4, system=246, row=12
-        $this->assertStringContainsString('4',   $sql);
-        $this->assertStringContainsString('246', $sql);
-        $this->assertStringContainsString('12',  $sql);
-        // planet_id 33717002
-        $this->assertStringContainsString('33717002', $sql);
+        $this->assertStringContainsString('`external_id` = 33717002', $sql);
+        $this->assertStringContainsString('`position_id` = 1', $sql);
+        $this->assertStringContainsString('VALUES (4, 246, 12)', $this->db->getQueriesContaining('INSERT INTO ogspy_game_position')[0]);
     }
 
     public function testHandleSetsCorrectIoResponse(): void
@@ -157,7 +153,7 @@ class OverviewHandlerTest extends XtenseTestCase
         $this->createRecordingHandler($observations)->handle($data);
 
         $this->assertSame([[
-            'planetId' => 33717002,
+            'planetId' => SpyDatabase::ASTRO_OBJECT_ID,
             'observation' => [
                 'species' => 'ROCKTAL',
                 'population' => 1524,
@@ -176,7 +172,7 @@ class OverviewHandlerTest extends XtenseTestCase
         $this->createRecordingHandler($observations)->handle($data);
 
         $this->assertSame([[
-            'planetId' => 33717002,
+            'planetId' => SpyDatabase::ASTRO_OBJECT_ID,
             'observation' => ['population' => 0],
             'observedAt' => 1776160665,
         ]], $observations);

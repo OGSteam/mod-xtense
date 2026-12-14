@@ -128,6 +128,9 @@ $toolbarInfo = $receivedGameData['toolbar_type'] . ' V' . $receivedGameData['too
 $data = json_decode($receivedGameData['data'], true);
 
 try {
+    if (!defined('TABLE_GAME_POSITION') || !defined('TABLE_GAME_ASTRO_OBJECT_BUILDING')) {
+        throw new RuntimeException('Xtense requires the current OGSpy astro object schema (migration 20261202001)');
+    }
     $handlerClass = match ($receivedGameData['type']) {
         'overview' => 'OverviewHandler',
         'buildings' => 'BuildingsHandler',

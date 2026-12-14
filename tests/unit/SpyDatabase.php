@@ -7,6 +7,11 @@
  */
 class SpyDatabase
 {
+    public const ASTRO_OBJECT_ID = 42;
+
+    public ?array $existingAstroObject = null;
+    public ?array $positionOccupant = null;
+
     /** @var string[] */
     private array $queries = [];
 
@@ -39,8 +44,14 @@ class SpyDatabase
 
     public function sql_fetch_row($result): array
     {
-        if (preg_match('/SELECT\s+`?id`?\s+FROM\s+ogspy_game_astro_object/i', $this->getLastQuery() ?? '')) {
-            return [33717423];
+        $query = $this->getLastQuery() ?? '';
+        if (str_starts_with($query, 'SELECT `id`, GREATEST(')) {
+            return str_contains($query, 'WHERE `external_id`')
+                ? ($this->existingAstroObject ?? [])
+                : ($this->positionOccupant ?? []);
+        }
+        if (preg_match('/SELECT\s+(?:object\.)?`id`\s+FROM\s+ogspy_game_astro_object/i', $query)) {
+            return [self::ASTRO_OBJECT_ID];
         }
         return [null];
     }
@@ -49,6 +60,9 @@ class SpyDatabase
 
     public function sql_insertid(): int
     {
+        if (str_starts_with($this->getLastQuery() ?? '', 'INSERT INTO ogspy_game_astro_object')) {
+            return self::ASTRO_OBJECT_ID;
+        }
         return ++$this->lastInsertId;
     }
 

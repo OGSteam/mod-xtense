@@ -58,6 +58,8 @@ foreach ([
     'TABLE_STATISTIC'                     => $p . 'statistics',
         'TABLE_PARSEDSPY'                     => $p . 'game_spy',
     'TABLE_USER_BUILDING'                 => $p . 'game_astro_object',
+    'TABLE_GAME_ASTRO_OBJECT_BUILDING'    => $p . 'game_astro_object_building',
+    'TABLE_GAME_POSITION'                 => $p . 'game_position',
     'TABLE_GAME_DEBRIS_FIELD'             => $p . 'game_debris_field',
     'TABLE_GAME_LIFEFORM_BUILDING'        => $p . 'game_lifeform_building',
     'TABLE_GAME_LIFEFORM_RESEARCH'        => $p . 'game_lifeform_research',
@@ -74,6 +76,11 @@ foreach ([
     'TABLE_RANK_PLAYER_MILITARY_LOOSE'    => $p . 'game_rank_player_military_loose',
     'TABLE_RANK_PLAYER_MILITARY_DESTRUCT' => $p . 'game_rank_player_military_destruct',
     'TABLE_RANK_PLAYER_HONOR'             => $p . 'game_rank_player_honor',
+    'TABLE_RANK_PLAYER_LIFEFORM'          => $p . 'game_rank_player_lifeform',
+    'TABLE_RANK_PLAYER_LIFEFORM_ECO'      => $p . 'game_rank_player_lifeform_economics',
+    'TABLE_RANK_PLAYER_LIFEFORM_TECHNOLOGY' => $p . 'game_rank_player_lifeform_technology',
+    'TABLE_RANK_PLAYER_LIFEFORM_DISCOVERY' => $p . 'game_rank_player_lifeform_discovery',
+    'TABLE_RANK_PLAYER_ACHIEVEMENT'       => $p . 'game_rank_player_achievement',
     'TABLE_RANK_ALLY_POINTS'              => $p . 'game_rank_ally_points',
     'TABLE_RANK_ALLY_ECO'                => $p . 'game_rank_ally_economics',
     'TABLE_RANK_ALLY_TECHNOLOGY'          => $p . 'game_rank_ally_technology',
@@ -82,6 +89,10 @@ foreach ([
     'TABLE_RANK_ALLY_MILITARY_LOOSE'      => $p . 'game_rank_ally_military_loose',
     'TABLE_RANK_ALLY_MILITARY_DESTRUCT'   => $p . 'game_rank_ally_military_destruct',
     'TABLE_RANK_ALLY_HONOR'               => $p . 'game_rank_ally_honor',
+    'TABLE_RANK_ALLY_LIFEFORM'            => $p . 'game_rank_ally_lifeform',
+    'TABLE_RANK_ALLY_LIFEFORM_ECO'        => $p . 'game_rank_ally_lifeform_economics',
+    'TABLE_RANK_ALLY_LIFEFORM_TECHNOLOGY' => $p . 'game_rank_ally_lifeform_technology',
+    'TABLE_RANK_ALLY_LIFEFORM_DISCOVERY'  => $p . 'game_rank_ally_lifeform_discovery',
      'TABLE_PARSEDRC'                      => $p . 'game_rc',
      'TABLE_PARSEDRCROUND'                 => $p . 'game_rc_round',
      'TABLE_ROUND_ATTACK'                  => $p . 'game_rc_round_attack',
@@ -113,21 +124,13 @@ if (!function_exists('booster_encodev')) {
 // ---------------------------------------------------------------------------
 $base = $xtenseRoot; // mod/xtense/
 
-// config.php reads version.txt via relative paths designed for CWD = ogspy root.
-// When running standalone from mod/xtense/, set CWD to ogspy root temporarily
-// so that "mod/xtense/version.txt" resolves correctly, then restore.
-$_ogspyRoot = dirname($xtenseRoot, 2);   // mod/xtense/ → mod/ → ogspy/
-$_prevCwd   = getcwd();
-if (is_dir($_ogspyRoot)) {
-    chdir($_ogspyRoot);
-}
 require_once $base . '/includes/config.php';      // TYPE_PLANET, TYPE_MOON, $database
-chdir($_prevCwd);
 require_once $base . '/includes/Io.php';
 require_once $base . '/includes/Check.php';
 require_once $base . '/includes/CallbackHandler.php';
 require_once $base . '/includes/Callback.php';
 require_once $base . '/includes/functions.php';
+require_once __DIR__ . '/unit/FakeAstroObjectModel.php';
 require_once $base . '/includes/AbstractHandler.php';
 
 // ---------------------------------------------------------------------------

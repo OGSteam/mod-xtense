@@ -67,8 +67,9 @@ class LifeformHandlerTest extends XtenseTestCase
         $this->assertContains('TRANSACTION BEGIN', $queries);
         $this->assertContains('TRANSACTION COMMIT', $queries);
         $insert = $this->db->getQueriesContaining('INSERT INTO ogspy_game_lifeform_building')[0];
-        $this->assertStringContainsString('(33717423, 11101, 12,', $insert);
-        $this->assertStringContainsString('(33717423, 14101, 2,', $insert);
+        $this->assertStringContainsString('(42, 11101, 12,', $insert);
+        $this->assertStringContainsString('(42, 14101, 2,', $insert);
+        $this->assertSame(33717423, $this->callbackHandler->getCallsForType('lf_buildings')[0]['params']['planet_id']);
 
         $response = $this->getIoResponse();
         $this->assertSame('lf_buildings', $response['page']);
@@ -91,7 +92,7 @@ class LifeformHandlerTest extends XtenseTestCase
         ]);
 
         $insert = $this->db->getQueriesContaining('INSERT INTO ogspy_game_lifeform_research')[0];
-        $this->assertSame(18, substr_count($insert, '(33717423,'));
+        $this->assertSame(18, substr_count($insert, '(42,'));
         $this->assertTrue($this->callbackHandler->hasCallForType('lf_research'));
     }
 
@@ -107,7 +108,7 @@ class LifeformHandlerTest extends XtenseTestCase
         ]);
 
         $this->assertCount(1, $observations);
-        $this->assertSame(33717423, $observations[0]['planetId']);
+        $this->assertSame(SpyDatabase::ASTRO_OBJECT_ID, $observations[0]['planetId']);
         $this->assertSame('ROCKTAL', $observations[0]['species']);
         $this->assertGreaterThan(0, $observations[0]['observedAt']);
     }

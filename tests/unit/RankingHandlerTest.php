@@ -1,5 +1,7 @@
 <?php
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 /**
  * TDD tests for RankingHandler (Phase 3).
  *
@@ -59,6 +61,52 @@ class RankingHandlerTest extends XtenseTestCase
         $queries = $this->db->getQueriesContaining('game_rank_player_economics');
         $this->assertNotEmpty($queries,
             'Expected REPLACE INTO game_rank_player_economics for type2=economy');
+    }
+
+    #[DataProvider('lifeformRankingProvider')]
+    public function testLifeformRankingsRouteToDedicatedTables(string $type1, string $type3, string $table): void
+    {
+        $data = $this->getDecodedData('ranking_player_points');
+        $data['type1'] = $type1;
+        $data['type2'] = 'lifeform';
+        $data['type3'] = $type3;
+        if ($type1 === 'ally') {
+            $data['n'] = [[
+                'rank' => 1, 'ally_id' => 500003, 'ally_tag' => 'SLD',
+                'ally' => 'Suivre Les Directives', 'points' => 12345,
+                'mean' => 2469, 'members' => 5,
+            ]];
+        }
+
+        $this->createHandler('RankingHandler')->handle($data);
+
+        $this->assertNotEmpty($this->db->getQueriesContaining($table));
+        $callback = $this->callbackHandler->getCallsForType('ranking_' . $type1 . '_lifeform' . $type3);
+        $this->assertCount(1, $callback);
+    }
+
+    public static function lifeformRankingProvider(): array
+    {
+        return [
+            ['player', '8', 'game_rank_player_lifeform'],
+            ['player', '9', 'game_rank_player_lifeform_economics'],
+            ['player', '10', 'game_rank_player_lifeform_technology'],
+            ['player', '11', 'game_rank_player_lifeform_discovery'],
+            ['ally', '8', 'game_rank_ally_lifeform'],
+            ['ally', '9', 'game_rank_ally_lifeform_economics'],
+            ['ally', '10', 'game_rank_ally_lifeform_technology'],
+            ['ally', '11', 'game_rank_ally_lifeform_discovery'],
+        ];
+    }
+
+    public function testPlayerAchievementRoutesToAchievementTable(): void
+    {
+        $data = $this->getDecodedData('ranking_player_points');
+        $data['type2'] = 'achievement';
+
+        $this->createHandler('RankingHandler')->handle($data);
+
+        $this->assertNotEmpty($this->db->getQueriesContaining('game_rank_player_achievement'));
     }
 
     // -------------------------------------------------------------------------

@@ -24,13 +24,7 @@ class DefenseHandler extends AbstractHandler
         $parsed = $this->parseCoordinates($coordinates);
         $planetType = $this->resolvePlanetType($planetType);
         $planetTypeString = $this->planetTypeToString($planetType);
-        $escapedName = $this->db->sql_escape_string($planetName);
         $playerId = (int)($this->userData['player_id'] ?? -1);
-
-        $this->db->sql_query("INSERT INTO " . TABLE_USER_BUILDING . "
-            (id, type, galaxy, system, row, name, player_id)
-            VALUES ({$planetId}, '{$planetTypeString}', {$parsed['galaxy']}, {$parsed['system']}, {$parsed['row']}, '{$escapedName}', {$playerId})
-            ON DUPLICATE KEY UPDATE name = '{$escapedName}'");
 
         $fields = [];
         $values = [];
@@ -46,12 +40,17 @@ class DefenseHandler extends AbstractHandler
             }
         }
 
-        if ($fields !== []) {
-            $this->db->sql_query("INSERT INTO " . TABLE_GAME_PLAYER_DEFENSE . "
-                (astro_object_id, " . implode(', ', $fields) . ")
-                VALUES ({$planetId}, " . implode(', ', $values) . ")
-                ON DUPLICATE KEY UPDATE " . implode(', ', $updates));
-        }
+        $this->inTransaction(function () use ($planetId, $parsed, $planetTypeString, $planetName, $playerId, $fields, $values, $updates): void {
+            $id = $this->writeAstroObject($planetId, $this->upsertPosition($parsed), $planetTypeString, [
+                'name' => $planetName,
+            ], insertDefaults: ['player_id' => $playerId])['id'];
+            if ($fields !== []) {
+                $this->db->sql_query("INSERT INTO " . TABLE_GAME_PLAYER_DEFENSE . "
+                    (astro_object_id, " . implode(', ', $fields) . ")
+                    VALUES ({$id}, " . implode(', ', $values) . ")
+                    ON DUPLICATE KEY UPDATE " . implode(', ', $updates));
+            }
+        });
 
         $this->setPageUpdatedResponse('defense', $parsed['coords']);
         $this->registerCallback('defense', [
