@@ -1,5 +1,6 @@
 {
     "name": "ogsteam/mod-xtense",
+    "version": "2.14.1",
     "description": "OGSpy xtense browser extension backend mod",
     "type": "library",
     "license": "GPL-3.0-or-later",
@@ -12,7 +13,6 @@
             "link": "index.php",
             "active": true,
             "admin_only": true,
-            "version": "2.14.1",
             "requires_ogspy": "4.1.0",
             "toolbar_min_version": "3.0.0"
         }
