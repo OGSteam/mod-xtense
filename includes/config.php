@@ -21,7 +21,7 @@ define('TYPE_MOON', 'moon');
 $composer = json_decode(file_get_contents(__DIR__ . '/../composer.json'), true, 512, JSON_THROW_ON_ERROR);
 $manifest = $composer['extra']['ogspy'];
 $mod_name = $manifest['title'];
-$mod_version = $manifest['version'];
+$mod_version = $composer['version'];
 $ogspy_min_version = $manifest['requires_ogspy'];
 $toolbar_min_version = $manifest['toolbar_min_version'];
 
