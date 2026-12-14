@@ -124,16 +124,7 @@ if (!function_exists('booster_encodev')) {
 // ---------------------------------------------------------------------------
 $base = $xtenseRoot; // mod/xtense/
 
-// config.php reads version.txt via relative paths designed for CWD = ogspy root.
-// When running standalone from mod/xtense/, set CWD to ogspy root temporarily
-// so that "mod/xtense/version.txt" resolves correctly, then restore.
-$_ogspyRoot = dirname($xtenseRoot, 2);   // mod/xtense/ → mod/ → ogspy/
-$_prevCwd   = getcwd();
-if (is_dir($_ogspyRoot)) {
-    chdir($_ogspyRoot);
-}
 require_once $base . '/includes/config.php';      // TYPE_PLANET, TYPE_MOON, $database
-chdir($_prevCwd);
 require_once $base . '/includes/Io.php';
 require_once $base . '/includes/Check.php';
 require_once $base . '/includes/CallbackHandler.php';
