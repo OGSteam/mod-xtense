@@ -18,10 +18,12 @@ define('TABLE_PARSEDSPYEN', $table_prefix.'parsedSpyEn');
 define('TYPE_PLANET', 'planet');
 define('TYPE_MOON', 'moon');
 
-if (file_exists ("../mod/{$root}/version.txt"))
-	list($mod_name, $mod_version, $mod_install, $ogspy_min_version, $toolbar_min_version) = file("../mod/{$root}/version.txt");
-else
-	list($mod_name, $mod_version, $mod_install, $ogspy_min_version, $toolbar_min_version) = file("mod/{$root}/version.txt");
+$composer = json_decode(file_get_contents(__DIR__ . '/../composer.json'), true, 512, JSON_THROW_ON_ERROR);
+$manifest = $composer['extra']['ogspy'];
+$mod_name = $manifest['title'];
+$mod_version = $manifest['version'];
+$ogspy_min_version = $manifest['requires_ogspy'];
+$toolbar_min_version = $manifest['toolbar_min_version'];
 
 define('PLUGIN_VERSION', trim($mod_version));
 define('TOOLBAR_MIN_VERSION', trim($toolbar_min_version));
